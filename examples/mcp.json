@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "sheets": {
+      "command": "sheets-mcp",
+      "args": ["examples/data"]
+    }
+  }
+}
