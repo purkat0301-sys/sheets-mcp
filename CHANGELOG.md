@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.1 - 2026-11-29
+
+### Fixed
+- Multi-statement queries are reported as a tool error on Python 3.10 and 3.11 (sqlite3 raised `Warning` there).
+
 ## 0.1.0 - 2026-11-29
 
 ### Added

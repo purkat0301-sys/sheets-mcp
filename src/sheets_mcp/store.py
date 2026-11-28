@@ -177,7 +177,7 @@ class Store:
             cur = self.db.execute(sql)
             cols = [d[0] for d in cur.description or []]
             rows = cur.fetchmany(limit + 1)
-        except (sqlite3.DatabaseError, sqlite3.ProgrammingError) as e:
+        except (sqlite3.DatabaseError, sqlite3.ProgrammingError, sqlite3.Warning) as e:  # Warning: py<=3.11 multi-statement
             msg = "query timed out" if "interrupted" in str(e) else str(e)
             if "one statement" in msg:
                 msg = "one statement per call"
