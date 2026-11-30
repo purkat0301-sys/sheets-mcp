@@ -31,6 +31,7 @@ sheets-mcp sits in between: your files stay on your machine, get loaded into a t
 - 🧠 **Agent-friendly schema**: snake_case column names (original names kept), inferred `INTEGER`/`REAL`/`TEXT` types, leading-zero codes kept as text
 - 🔍 **`describe_table`** returns nulls, distinct counts, min/max and sample rows, so the agent writes the right query first time
 - 🧾 **Messy CSV tolerant**: delimiter sniffing (`,` `;` tab `|`), UTF-8 with BOM or cp1252, ragged rows, duplicate or empty headers
+- 🔄 **Live reload** with `--watch`: edit or drop in a file and the next tool call sees it; if a file fails to load, the previous tables are kept
 - 🖥️ **CLI too**: `tables` and `query` commands to see exactly what the agent sees
 - 🪶 **No required dependencies** (`openpyxl` only for XLSX); MCP stdio protocol implemented in ~100 lines
 
@@ -94,9 +95,9 @@ The idea comes from the reference [SQLite MCP server](https://github.com/modelco
 
 ## FAQ
 
-**Does it change my files?** No. Files are read once at start into memory; nothing is written back.
+**Does it change my files?** No. Files are read into memory (at start, and again on change with `--watch`); nothing is written back.
 
-**Do edits to the files show up?** Restart the server (your MCP client usually has a restart button). Live reload is on the roadmap.
+**Do edits to the files show up?** Yes with `--watch` (add `"--watch"` to `args` in your MCP config): before each tool call, at most every 2 seconds (`--watch-interval`), changed, added or removed files are reloaded. Without `--watch`, restart the server.
 
 **How big can files be?** Everything is held in memory. Tens of MB load in seconds; for multi-GB data use a real database.
 
@@ -106,11 +107,12 @@ The idea comes from the reference [SQLite MCP server](https://github.com/modelco
 
 - Type inference is per column and simple (integer, real, text); dates are stored as text.
 - Formulas in XLSX are read as their cached values (`data_only`); a file never opened in Excel may have empty formula cells.
+- `--watch` reloads all tables, not only the changed file; with very large folders a reload takes as long as the first load.
 - Not on PyPI yet; install from GitHub.
 
 ## Roadmap
 
-See [ROADMAP.md](ROADMAP.md): file watching and reload, Parquet/JSON, `--table` renames, per-column date detection.
+See [ROADMAP.md](ROADMAP.md): Parquet/JSON, `--table` renames, per-column date detection.
 
 ## Related tools
 

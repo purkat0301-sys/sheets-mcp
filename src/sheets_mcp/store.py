@@ -106,24 +106,93 @@ def read_xlsx(path: Path) -> dict[str, list[list[str]]]:
     return out
 
 
+def _wanted(f: Path) -> bool:
+    return f.is_file() and f.suffix.lower() in SUFFIXES and not f.name.startswith(("~$", "."))
+
+
+def _files_under(p: Path) -> list[Path]:
+    if p.is_dir():
+        return [f for f in sorted(p.rglob("*")) if _wanted(f)]
+    return [p] if p.is_file() else []
+
+
+def _signature(files) -> dict[str, tuple[int, int]]:
+    sig = {}
+    for f in files:
+        try:
+            st = f.stat()
+        except OSError:  # removed between listing and stat
+            continue
+        sig[str(f)] = (st.st_mtime_ns, st.st_size)
+    return sig
+
+
 class Store:
     def __init__(self, max_rows: int = 500, timeout: float = 5.0):
         self.db = sqlite3.connect(":memory:", check_same_thread=False)
         self.tables: dict[str, Table] = {}
         self.max_rows, self.timeout = max_rows, timeout
+        self.roots: list[Path] = []
+        self.loaded_at = time.time()
+        self.reload_error = ""
 
     # loading -------------------------------------------------------------
     def add_path(self, path) -> list[str]:
         p = Path(path).expanduser()
         if p.is_dir():
+            self.roots.append(p)
             added = []
-            for f in sorted(p.rglob("*")):
-                if f.is_file() and f.suffix.lower() in SUFFIXES and not f.name.startswith(("~$", ".")):
-                    added += self.add_file(f, prefix=p)
+            for f in _files_under(p):
+                added += self.add_file(f, prefix=p)
             return added
         if not p.exists():
             raise FileNotFoundError(f"not found: {p}")
+        self.roots.append(p)
         return self.add_file(p)
+
+    # reloading -----------------------------------------------------------
+    def snapshot(self) -> dict[str, tuple[int, int]]:
+        """(mtime, size) of every file the loaded paths cover right now."""
+        files = []
+        for r in self.roots:
+            files += _files_under(r)
+        return _signature(files)
+
+    def changes(self, before: dict, after: dict) -> list[str]:
+        out = [f"added {Path(f).name}" for f in after if f not in before]
+        out += [f"removed {Path(f).name}" for f in before if f not in after]
+        out += [f"changed {Path(f).name}" for f in after if f in before and after[f] != before[f]]
+        return out
+
+    def refresh(self) -> list[str]:
+        """Reload every table if any file was added, removed or changed since the last load.
+
+        Returns what changed ([] if nothing). If a file cannot be read (for example while it is
+        still being written), the previous tables stay in place and `reload_error` says why;
+        the next call tries again."""
+        if not hasattr(self, "_sig"):
+            self._sig = self.snapshot()
+            return []
+        now = self.snapshot()
+        if now == self._sig:
+            return []
+        changed = self.changes(self._sig, now)
+        fresh = Store(self.max_rows, self.timeout)
+        try:
+            for r in self.roots:
+                if r.exists():
+                    fresh.add_path(r)
+                else:
+                    fresh.roots.append(r)  # keep watching a file that may come back
+        except Exception as e:  # noqa: BLE001 - any reader error keeps the old data
+            fresh.db.close()
+            self.reload_error = f"reload failed, previous data kept: {e}"
+            return changed
+        old = self.db
+        self.db, self.tables, self.loaded_at = fresh.db, fresh.tables, time.time()
+        self._sig, self.reload_error = now, ""
+        old.close()
+        return changed
 
     def add_file(self, f: Path, prefix: Path | None = None) -> list[str]:
         rel = f.relative_to(prefix).with_suffix("") if prefix else Path(f.stem)
@@ -207,5 +276,8 @@ class Store:
                 "sample": [list(r) for r in rows], "notes": t.notes}
 
     def list(self) -> dict:
-        return {"tables": [{"name": t.name, "source": t.source, "rows": t.rows, "columns": t.columns}
-                           for t in self.tables.values()]}
+        out = {"tables": [{"name": t.name, "source": t.source, "rows": t.rows, "columns": t.columns}
+                          for t in self.tables.values()]}
+        if self.reload_error:
+            out["warning"] = self.reload_error
+        return out
