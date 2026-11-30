@@ -26,7 +26,9 @@ def main(argv=None) -> int:
     common.add_argument("paths", nargs="+", help="CSV/XLSX files or folders")
     common.add_argument("--max-rows", type=int, default=500, help="row cap per query (default 500)")
     common.add_argument("--timeout", type=float, default=5.0, help="seconds per query (default 5)")
-    sub.add_parser("serve", parents=[common], help="run the MCP server on stdio")
+    sv = sub.add_parser("serve", parents=[common], help="run the MCP server on stdio")
+    sv.add_argument("--watch", action="store_true", help="reload tables when the files change (checked before tool calls)")
+    sv.add_argument("--watch-interval", type=float, default=2.0, help="min seconds between file checks (default 2)")
     sub.add_parser("tables", parents=[common], help="list the tables that would be served")
     q = sub.add_parser("query", parents=[common], help="run one SELECT from the terminal")
     q.add_argument("--sql", required=True)
@@ -46,8 +48,9 @@ def main(argv=None) -> int:
         print(f"error: {e}", file=sys.stderr)
         return 2
     if a.cmd == "serve":
-        print(f"sheets-mcp {__version__}: {len(store.tables)} tables loaded", file=sys.stderr)
-        build(store).run()
+        print(f"sheets-mcp {__version__}: {len(store.tables)} tables loaded" + (" (watching for changes)" if a.watch else ""),
+              file=sys.stderr)
+        build(store, watch=a.watch, interval=max(0.0, a.watch_interval)).run()
         return 0
     if a.cmd == "tables":
         for t in store.tables.values():

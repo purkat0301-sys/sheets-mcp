@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 0.2.0 - 2026-11-30
+
+### Added
+- `serve --watch`: tables are reloaded when a loaded file changes, a file is added to or removed from a loaded folder, or a removed single file comes back. The check runs before a tool call (at most once per `--watch-interval` seconds, default 2) and only reads file sizes and modification times, so there is no background thread.
+- If a changed file cannot be read (for example while it is still being saved), the previous tables stay in place, `list_tables` and `query` results carry a `warning`, and the next call tries again.
+- Each reload is logged to stderr with the files that changed.
+- 6 new tests (23 in total), including `--watch` over stdio.
+
 ### Changed
 - CI: GitHub Actions are pinned to commit SHAs, git installs in CI and git dependencies are pinned to commit SHAs, and third-party Python packages are installed with `constraints-ci.txt` (exact versions, regenerated with `uv pip compile`). No code change.
 
